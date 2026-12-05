@@ -219,4 +219,89 @@
     if (audioToggleBtn) {
         audioToggleBtn.addEventListener('click', toggleAudioPlayback);
     }
+
+    // Now Playing
+    (function () {
+        const NP_API = 'https://spotilie.onrender.com/api/now-playing?user_id=1991890127';
+        const card = document.getElementById('now-playing-card');
+        if (!card) return;
+
+        let progressTimer = null;
+        let currentProgress = 0;
+        let currentDuration = 1;
+
+        function fmt(ms) {
+            const s = Math.floor(ms / 1000);
+            return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        }
+
+        function renderPlaying(track) {
+            clearInterval(progressTimer);
+            currentProgress = track.progress_ms || 0;
+            currentDuration = track.duration_ms || 1;
+            const pct = Math.min(100, (currentProgress / currentDuration) * 100);
+
+            card.innerHTML = `
+                <div class="np-inner">
+                    <img class="np-art" src="${track.album_art}" alt="album art" onerror="this.outerHTML='<div class=\\'np-art-placeholder\\'>&#9835;</div>'">
+                    <div class="np-info">
+                        <span class="np-track">${track.track_name}</span>
+                        <span class="np-artist">${track.artist_name}</span>
+                        <div class="np-progress-bar">
+                            <div class="np-progress-fill" id="np-fill" style="width:${pct}%"></div>
+                        </div>
+                        <div class="np-meta">
+                            <span class="np-live-badge">LIVE</span>
+                            <a class="np-spotify-link" href="https://open.spotify.com/track/${track.track_id}" target="_blank" rel="noopener noreferrer">&#9654; Spotify</a>
+                        </div>
+                    </div>
+                </div>`;
+
+            const fill = document.getElementById('np-fill');
+            progressTimer = setInterval(() => {
+                currentProgress += 1000;
+                if (fill && currentProgress <= currentDuration) {
+                    fill.style.width = Math.min(100, (currentProgress / currentDuration) * 100) + '%';
+                }
+            }, 1000);
+        }
+
+        function renderLast(track) {
+            clearInterval(progressTimer);
+            if (!track) {
+                card.innerHTML = `<div class="np-inner"><div class="np-art-placeholder">&#9835;</div><div class="np-info"><span class="np-track" style="opacity:0.5">Not playing</span></div></div>`;
+                return;
+            }
+            card.innerHTML = `
+                <div class="np-inner">
+                    <img class="np-art" src="${track.album_art || ''}" alt="album art" onerror="this.outerHTML='<div class=\\'np-art-placeholder\\'>&#9835;</div>'">
+                    <div class="np-info">
+                        <span class="np-track">${track.track_name}</span>
+                        <span class="np-artist">${track.artist_name}</span>
+                        <div class="np-meta">
+                            <span class="np-last-badge">LAST PLAYED</span>
+                            <a class="np-spotify-link" href="https://open.spotify.com/track/${track.track_id}" target="_blank" rel="noopener noreferrer">&#9654; Spotify</a>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        async function fetchNowPlaying() {
+            try {
+                const res = await fetch(NP_API, { cache: 'no-store' });
+                if (!res.ok) throw new Error('API error');
+                const data = await res.json();
+                if (data.is_playing && data.track) {
+                    renderPlaying(data.track);
+                } else {
+                    renderLast(data.last_played);
+                }
+            } catch {
+                // keep showing current state on network errors
+            }
+        }
+
+        fetchNowPlaying();
+        setInterval(fetchNowPlaying, 30000);
+    })();
 })();
